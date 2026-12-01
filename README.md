@@ -47,7 +47,7 @@ sources ──► score & dedupe ──► AI writes message ──► Gmail dra
 Requires Python 3.10+.
 
 ```bash
-git clone https://github.com/<you>/huntly-ai && cd huntly-ai
+git clone https://github.com/itsmdevz/huntly-ai && cd huntly-ai
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e .
 huntly init          # creates .env and imports/
