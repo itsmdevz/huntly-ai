@@ -93,6 +93,7 @@ class Settings:
     sender_name: str
     portfolio_url: str
     reel_url: str
+    reel_label: str
     experience: str
     specialties: list[str]
     tools: list[str]
@@ -161,6 +162,7 @@ def get_settings() -> Settings:
         sender_name=_str("HUNTLY_SENDER_NAME", "Your Name"),
         portfolio_url=_str("HUNTLY_PORTFOLIO_URL"),
         reel_url=_str("HUNTLY_REEL_URL"),
+        reel_label=_str("HUNTLY_REEL_LABEL", "Reel"),
         experience=_str("HUNTLY_EXPERIENCE"),
         specialties=_list("HUNTLY_SPECIALTIES", ["YouTube long-form", "Shorts/Reels/TikTok", "podcast clips"]),
         tools=_list("HUNTLY_TOOLS", ["Premiere Pro", "After Effects", "DaVinci Resolve"]),

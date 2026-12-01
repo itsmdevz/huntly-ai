@@ -91,7 +91,7 @@ def signature(settings: Settings) -> str:
     if settings.portfolio_url:
         lines.append(f"Portfolio: {settings.portfolio_url}")
     if settings.reel_url:
-        lines.append(f"Reel: {settings.reel_url}")
+        lines.append(f"{settings.reel_label}: {settings.reel_url}")
     return "\n".join(lines)
 
 
@@ -303,7 +303,7 @@ def compose_application(lead: Lead, settings: Settings, ai: AIClient | None) -> 
     if settings.portfolio_url and settings.portfolio_url not in body:
         parts.append(f"Portfolio: {settings.portfolio_url}")
     if settings.reel_url:
-        parts.append(f"Reel: {settings.reel_url}")
+        parts.append(f"{settings.reel_label}: {settings.reel_url}")
     parts.append(f"Thank you for your time,\n{settings.sender_name}")
     return subject, "\n\n".join(parts)
 
