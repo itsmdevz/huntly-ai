@@ -123,7 +123,7 @@ python -m huntly.dashboard --lan      # phone on the same WiFi
 Tabs: **Today** (next actions, pipeline timeline, key figures), **Leads**, **Apply** queue, **Insights** (sources, score mix, daily activity) and **Run**.
 For phone access set `HUNTLY_DASHBOARD_PASSWORD` (8+ characters) in `.env`; avoid `--password` on the command line. The dashboard only creates drafts, it never sends email. It uses plain HTTP, so use it on a trusted home network only.
 
-Security notes: it binds to localhost by default, rejects cross-site requests and unexpected Host headers, throttles wrong passwords, sends a strict Content-Security-Policy, renders lead text without `innerHTML`, only links `http(s)` URLs, and scrubs API keys from every error message.
+Security notes: it binds to localhost by default, rejects cross-site requests and unexpected Host headers, throttles wrong passwords, sends a strict Content-Security-Policy (only Google Fonts is allowed as an outside host), renders lead text without `innerHTML`, only links `http(s)` URLs, and scrubs API keys from every error message.
 
 ### Run it every day
 

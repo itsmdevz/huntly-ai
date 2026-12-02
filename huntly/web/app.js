@@ -75,7 +75,7 @@ function tone(status) {
   return '';
 }
 const chip = (status) => h('span', { class: `chip ${tone(status)}`, text: words(status) });
-const scoreBox = (n) => h('span', { class: `score ${n >= 80 ? 'hi' : ''}`, text: String(n) });
+const scoreBox = (n) => h('span', { class: 'ring', vars: { '--p': Math.min(Math.max(n, 0), 100) } }, h('span', { text: String(n) }));
 const empty = (title, text) => h('div', { class: 'empty' }, h('b', { text: title }), text);
 
 /* ---------------------------------------------------------------- shell */
@@ -88,6 +88,7 @@ function renderNav() {
     ...TABS.map(([key, label, path]) => h('button', {
       class: 'tab', type: 'button', 'aria-current': key === tab ? 'page' : null, onclick: () => go(key),
     }, icon(path), label, badge[key] ? h('span', { class: 'badge', text: String(badge[key]) }) : null)),
+    h('div', { class: 'rail-foot' }, h('span', { class: 'dot' }), D.demo ? 'Demo data' : 'Drafts only (safe)'),
   );
 }
 function logo() {
@@ -96,7 +97,7 @@ function logo() {
   s.setAttribute('aria-hidden', 'true');
   for (const [d, c] of [['M16 5v22', 'var(--accent)'], ['M9 11h14M9 16h9M9 21h12', 'var(--ink)']]) {
     const p = document.createElementNS(SVG, 'path');
-    p.setAttribute('d', d); p.setAttribute('stroke', c); p.setAttribute('stroke-width', '2.6'); p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('d', d); p.setAttribute('stroke', '#1a1300'); p.setAttribute('stroke-width', '2.6'); p.setAttribute('stroke-linecap', 'round');
     s.append(p);
   }
   return s;
@@ -122,6 +123,22 @@ function render() {
   const views = { today: todayView, leads: leadsView, queue: queueView, insights: insightsView, run: runView };
   if (!loaded) { $('#view').replaceChildren(...[1, 2, 3].map(() => h('div', { class: 'skel' }))); return; }
   $('#view').replaceChildren(views[tab]());
+  [...$('#view').querySelectorAll('.panel, .qcard, .figures')].forEach((el, i) => {
+    el.classList.add('rise'); el.style.setProperty('--i', Math.min(i, 8));
+  });
+  countUp();
+}
+function countUp() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('[data-n]').forEach((el) => {
+    const to = +el.dataset.n, dec = +(el.dataset.dec || 0), suf = el.dataset.suffix || '', t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min((t - t0) / 900, 1), v = to * (1 - Math.pow(1 - p, 3));
+      el.textContent = v.toFixed(dec) + suf;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 async function load(manual) {
@@ -150,11 +167,13 @@ async function load(manual) {
 /* ---------------------------------------------------------------- today */
 
 function figures(t) {
-  const fig = (value, label, note) => h('div', { class: 'fig' }, h('b', { text: value }), h('span', { text: label }), note ? h('small', { text: note }) : null);
-  return h('div', { class: 'figures' },
-    fig(pct(t.reply_rate), 'Reply rate', `${t.replied} of ${t.contacted} contacted`),
-    fig(String(t.leads), 'Leads in pipeline', `${t.found_this_week} found this week`),
-    fig(String(t.avg_score), 'Average score', 'out of 100'),
+  const fig = (value, label, note, count) => h('div', { class: 'fig' },
+    h('b', { text: value, 'data-n': count ? count[0] : null, 'data-suffix': count ? count[1] : null, 'data-dec': count ? count[2] : null }),
+    h('span', { text: label }), note ? h('small', { text: note }) : null);
+  return h('div', { class: 'figures rise' },
+    fig(pct(t.reply_rate), 'Reply rate', `${t.replied} of ${t.contacted} contacted`, [Math.round(t.reply_rate * 100), '%', 0]),
+    fig(String(t.leads), 'Leads in pipeline', `${t.found_this_week} found this week`, [t.leads, '', 0]),
+    fig(String(t.avg_score), 'Average score', 'out of 100', [t.avg_score, '', 1]),
     fig(t.daily_limit ? `${t.sent_today}/${t.daily_limit}` : String(t.sent_today), 'Sent today', t.daily_limit ? 'daily cap' : 'emails'),
   );
 }
@@ -175,7 +194,7 @@ function actionsPanel(a) {
     })));
 }
 function funnelPanel(f, withTitle = true) {
-  const colors = ['--clip1', '--clip2', '--clip3', '--clip4', '--clip5', '--clip6'];
+  const ramp = ['#6f5a1c', '#8a6a12', '#b08a1e', '#d4af37', '#e6c75a', '#f6e08f'];
   const top = Math.max(f[0].count, 1);
   const hint = { Found: 'All leads', Prepared: 'Message written', Contacted: 'Sent or applied', Replied: 'They answered', Meeting: 'Call booked', Won: 'Client' };
   return h('div', { class: 'panel' },
@@ -185,7 +204,7 @@ function funnelPanel(f, withTitle = true) {
       h('div', { class: 'ruler' }, h('span'), h('div', { class: 'ticks' }, ['0', '25%', '50%', '75%', '100%'].map((t) => h('span', { text: t }))), h('span')),
       f.map((s, i) => h('div', { class: 'track', title: hint[s.stage] },
         h('span', { class: 'lab', text: s.stage }),
-        h('div', { class: 'lane' }, h('div', { class: 'clip', vars: { '--w': `${Math.max(s.count / top * 100, 3)}%`, '--c': `var(${colors[i]})`, '--i': i }, text: String(s.count) })),
+        h('div', { class: 'lane' }, h('div', { class: 'clip', vars: { '--w': `${Math.max(s.count / top * 100, 3)}%`, '--c': ramp[i], '--glow': i > 2 ? 'rgba(246,224,143,.35)' : 'rgba(212,175,55,.12)', '--i': i }, text: String(s.count) })),
         h('span', { class: 'pc', text: i === 0 ? '' : pct(s.of_previous) })))),
     h('p', { class: 'sub' }, 'Percent on the right is the share of the stage above that moved on.'));
 }
@@ -193,7 +212,7 @@ function activityPanel(act, title = 'Leads found, last 30 days') {
   const max = Math.max(...act.map((d) => d.leads), 1);
   return h('div', { class: 'panel' }, h('h2', { text: title }),
     h('div', { class: 'bars', role: 'img', 'aria-label': `${act.reduce((a, d) => a + d.leads, 0)} leads in 30 days` },
-      act.map((d) => h('i', { class: d.leads ? '' : 'zero', title: `${d.date}: ${d.leads}`, vars: { '--h': `${Math.max(d.leads / max * 100, 3)}%` } }))),
+      act.map((d, k) => h('i', { class: d.leads ? '' : 'zero', title: `${d.date}: ${d.leads}`, vars: { '--h': `${Math.max(d.leads / max * 100, 3)}%`, '--i': k } }))),
     h('div', { class: 'axis' }, h('span', { text: act[0].date.slice(5) }), h('span', { text: act[act.length - 1].date.slice(5) })));
 }
 function todayView() {
@@ -204,8 +223,8 @@ function todayView() {
 
 /* ---------------------------------------------------------------- leads */
 
-function leadRow(l) {
-  return h('button', { class: 'lead', type: 'button', onclick: () => openLead(l.id) },
+function leadRow(l, i = 0, animate = false) {
+  return h('button', { class: animate ? 'lead rise' : 'lead', vars: animate ? { '--i': Math.min(i, 12) * 0.5 } : null, type: 'button', onclick: () => openLead(l.id) },
     scoreBox(l.score),
     h('span', { class: 'who' }, h('b', { text: l.name || '(no name)' }), h('small', { text: `${l.title || l.url || ''} · ${l.source}` })),
     h('span', { class: 'contact', text: l.email || 'Apply through the link' }), chip(l.status));
@@ -218,10 +237,10 @@ function matches(l) {
 function leadsView() {
   const list = h('div', { class: 'list' });
   const count = h('span', { class: 'count' });
-  const fill = () => {
+  const fill = (animate = false) => {
     const rows = D.leads.filter(matches);
     count.textContent = `${rows.length} lead${rows.length === 1 ? '' : 's'}`;
-    list.replaceChildren(...(rows.length ? rows.map(leadRow) : [empty('No matching leads', 'Clear the search or choose another status.')]));
+    list.replaceChildren(...(rows.length ? rows.map((l, i) => leadRow(l, i, animate)) : [empty('No matching leads', 'Clear the search or choose another status.')]));
   };
   let t;
   const search = h('input', { type: 'search', placeholder: 'Search name, role, email or source', value: query, 'aria-label': 'Search leads',
@@ -231,7 +250,7 @@ function leadsView() {
     ...Object.keys(GROUPS).filter((g) => g === 'drafts' || g === 'waiting').map((g) => h('option', { value: g, text: g === 'drafts' ? 'Drafts to review' : 'Sent, waiting' })),
     ...D.statuses.map((s) => h('option', { value: s, text: words(s) })));
   sel.value = filter;
-  fill();
+  fill(true);
   return h('div', {}, h('div', { class: 'tools' }, search, sel, count), list);
 }
 
@@ -268,7 +287,7 @@ function insightsView() {
         h('td', { class: 'r num', text: String(s.avg_score) })))))));
   const maxB = Math.max(...A.score_distribution.map((b) => b.leads), 1);
   const dist = h('div', { class: 'panel' }, h('h2', { text: 'Score mix' }), h('p', { class: 'sub', text: 'How many leads fall in each score band.' }),
-    h('div', { class: 'dist' }, A.score_distribution.map((b) => h('div', {}, h('b', { text: String(b.leads) }), h('i', { vars: { '--h': `${b.leads / maxB * 78}%` } }), b.bucket))));
+    h('div', { class: 'dist' }, A.score_distribution.map((b, k) => h('div', {}, h('b', { text: String(b.leads) }), h('i', { vars: { '--h': `${b.leads / maxB * 78}%`, '--i': k } }), b.bucket))));
   const conv = h('div', { class: 'panel' }, h('h2', { text: 'Stage conversion' }),
     h('table', {}, h('tbody', {}, A.funnel.slice(1).map((s) => h('tr', {}, h('td', { text: s.stage }), h('td', { class: 'r num', text: String(s.count) }), h('td', { class: 'r num muted', text: `${pct(s.of_previous)} of previous` }))))));
   return h('div', {}, src, h('div', { class: 'grid2' }, dist, conv), h('div', { class: 'gap' }), activityPanel(A.activity, 'Leads found per day'));
@@ -307,7 +326,7 @@ function runView() {
       const m = [['Found', r.fetched], ['Drafts', r.drafted], ['To apply', r.apply_ready], ['Follow-ups', r.followups_drafted], ['Replies', r.replies], ['Duplicates', r.duplicates], ['Low score', r.low_score]];
       out.replaceChildren(
         h('p', { class: 'ok mt16', text: r.dry_run ? 'Finished. Dry run: nothing was saved.' : 'Finished.' }),
-        h('div', { class: 'mini' }, m.map(([k, v]) => h('div', {}, h('b', { text: String(v) }), h('span', { text: k })))),
+        h('div', { class: 'mini' }, m.map(([k, v], i) => h('div', { vars: { '--i': i } }, h('b', { text: String(v) }), h('span', { text: k })))),
         h('p', { class: 'sub', text: `Sources: ${Object.entries(r.source_counts).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}` }),
         ...r.errors.map((e) => h('p', { class: 'err', text: e })));
       if (!r.dry_run) load();
@@ -352,6 +371,10 @@ function openLead(id) {
   dlg.showModal();
 }
 
+document.addEventListener('mousemove', (e) => {
+  const c = e.target.closest && e.target.closest('.panel, .lead, .qcard, .act, .figures');
+  if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', `${e.clientX - r.left}px`); c.style.setProperty('--my', `${e.clientY - r.top}px`); }
+});
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') e.target.close(); });
 $('#refresh').addEventListener('click', () => load(true));
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TITLES[t] && t !== tab) go(t); });

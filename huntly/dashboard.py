@@ -11,7 +11,7 @@ Security model
 * Every POST must be ``application/json`` and same-origin (CSRF protection: browsers attach Basic-auth
   credentials automatically, so the Origin / Sec-Fetch-Site check is what stops other websites).
 * Wrong passwords are throttled per client address.
-* Strict CSP (no inline script/style, no third-party hosts), nosniff, no framing, no referrer.
+* Strict CSP (no inline script/style; the only third party is Google Fonts for typography), nosniff, no framing, no referrer.
 * Internal errors never reach the browser; messages are scrubbed of API keys.
 * The UI is built with DOM APIs (never ``innerHTML`` with data) and only ``http(s)`` links are rendered.
 """
@@ -66,7 +66,8 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 FAIL_LIMIT, FAIL_WINDOW, FAIL_LOCK = 5, 300.0, 60.0  # 5 bad passwords in 5 min -> 60 s lock-out
 
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; img-src 'self' data:; "
+    "font-src https://fonts.gstatic.com; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 SECURITY_HEADERS = {
