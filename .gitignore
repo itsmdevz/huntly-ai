@@ -18,3 +18,11 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Misc
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+shots/
+imports/

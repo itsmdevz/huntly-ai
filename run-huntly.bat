@@ -1,5 +1,5 @@
 @echo off
-cd /d "D:\Huntly AI\huntly-ai"
+cd /d "%~dp0"
 call .venv\Scripts\activate
 huntly auto all
 pause

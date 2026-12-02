@@ -23,7 +23,9 @@ class HttpStatusError(HuntlyError):
     """An HTTP request returned a non-success status code."""
 
     def __init__(self, status: int, url: str, body: str = ""):
-        super().__init__(f"HTTP {status} for {url}: {body[:200]}")
+        from huntly.utils import redact  # local import: utils imports this module
+
+        super().__init__(redact(f"HTTP {status} for {url}: {body[:200]}"))
         self.status = status
         self.url = url
         self.body = body

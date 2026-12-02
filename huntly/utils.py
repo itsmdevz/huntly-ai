@@ -67,6 +67,31 @@ def days_since(value: Any, now: datetime | None = None) -> float | None:
     return ((now or now_utc()) - parsed).total_seconds() / 86400.0
 
 
+# ------------------------------------------------------------------ secrets
+
+_SECRET_PATTERNS = [
+    re.compile(r"(?i)\b((?:api[_-]?)?key|token|access_token|client_secret|password)=([^&\s'\"]+)"),
+    re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._\-]{8,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"),   # Google API keys
+    re.compile(r"\bgsk_[0-9A-Za-z]{20,}"),       # Groq
+    re.compile(r"\bsk-[0-9A-Za-z_\-]{20,}"),     # OpenRouter / OpenAI style
+]
+
+
+def redact(text: object) -> str:
+    """Strip API keys / tokens out of an error message before it is shown, logged or saved to the CRM.
+
+    `requests` exceptions embed the full URL (including ``?key=...``), and those messages end up in
+    the dashboard, the terminal and Google Sheets notes, so every user-visible error goes through here.
+    """
+    out = str(text)
+    out = _SECRET_PATTERNS[0].sub(lambda m: f"{m.group(1)}=***", out)
+    out = _SECRET_PATTERNS[1].sub(lambda m: f"{m.group(1)} ***", out)
+    for pattern in _SECRET_PATTERNS[2:]:
+        out = pattern.sub("***", out)
+    return out
+
+
 # --------------------------------------------------------------------- text
 
 
