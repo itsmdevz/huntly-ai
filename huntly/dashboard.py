@@ -25,6 +25,7 @@ import hmac
 import json
 import logging
 import os
+import secrets
 import socket
 import threading
 import time
@@ -48,7 +49,7 @@ log = logging.getLogger("huntly.dashboard")
 LOCK = threading.RLock()  # Google API clients are not thread-safe: one operation at a time
 RUN_LOCK = threading.Lock()  # guards RUN only (never held while doing slow work)
 RUN: dict = {"running": False, "log": "", "report": None, "error": ""}
-STATE: dict = {"crm": None, "demo": False, "snapshot": None, "lan": False}
+STATE: dict = {"crm": None, "demo": False, "snapshot": None, "lan": False, "sessions": {}}
 
 WEB_DIR = Path(__file__).parent / "web"
 STATIC = {
@@ -299,6 +300,16 @@ class Handler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         if not self.password:
             return True
+        # Browser login uses an HttpOnly, SameSite cookie. Basic auth remains available
+        # for backwards-compatible local/LAN use.
+        cookie = self.headers.get("Cookie", "")
+        token = next((part.split("=", 1)[1] for part in cookie.split("; ")
+                      if part.startswith("huntly_session=")), "")
+        expiry = STATE.get("sessions", {}).get(token, 0)
+        if token and expiry > time.time():
+            return True
+        if token:
+            STATE.get("sessions", {}).pop(token, None)
         header = self.headers.get("Authorization", "")
         if not header.startswith("Basic "):
             return False
@@ -344,17 +355,18 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if self.headers.get("Authorization"):
             THROTTLE.failed(self._client())
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="Huntly AI", charset="UTF-8"')
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._error(401, "Login required.")
         return False
 
     # -- verbs ------------------------------------------------------
     def do_GET(self) -> None:  # noqa: N802
-        if not self._guard():
-            return
         path = urlsplit(self.path).path
+        # The shell and static assets must load before the user can sign in.
+        if path not in STATIC and not self._guard():
+            return
+        if path in STATIC and not self._host_ok():
+            self._error(421, "Invalid host.")
+            return
         try:
             if path in STATIC:
                 name, ctype = STATIC[path]
@@ -374,9 +386,12 @@ class Handler(BaseHTTPRequestHandler):
             self._error(500, "Internal error. Check the terminal window running the dashboard.")
 
     def do_POST(self) -> None:  # noqa: N802
-        if not self._guard():
-            return
         path = urlsplit(self.path).path
+        if not self._host_ok():
+            self._error(421, "Invalid host.")
+            return
+        if path != "/api/login" and not self._guard():
+            return
         try:
             if not self._same_origin():
                 return self._error(403, "Cross-site request blocked.")
@@ -394,7 +409,44 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(400, "Invalid JSON.")
             if not isinstance(body, dict):
                 return self._error(400, "JSON object expected.")
-            if path == "/api/mark":
+            if path == "/api/login":
+                wait = THROTTLE.blocked(self._client())
+                if wait > 0:
+                    return self._json({"error": "Too many attempts. Please wait before trying again."}, 429)
+                if not self.password:
+                    return self._json({"ok": True})
+                given = str(body.get("password") or "")
+                if not hmac.compare_digest(given.encode("utf-8"), self.password.encode("utf-8")):
+                    THROTTLE.failed(self._client())
+                    return self._error(401, "Incorrect password. Please try again.")
+                THROTTLE.ok(self._client())
+                token = secrets.token_urlsafe(32)
+                STATE.setdefault("sessions", {})[token] = time.time() + 12 * 60 * 60
+                secure = "; Secure" if (self.headers.get("X-Forwarded-Proto", "").lower() == "https") else ""
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Set-Cookie", f"huntly_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200{secure}")
+                self.send_header("Content-Length", str(len(b'{"ok":true}')))
+                for key, value in SECURITY_HEADERS.items():
+                    self.send_header(key, value)
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                return
+            elif path == "/api/logout":
+                cookie = self.headers.get("Cookie", "")
+                token = next((part.split("=", 1)[1] for part in cookie.split("; ")
+                              if part.startswith("huntly_session=")), "")
+                STATE.get("sessions", {}).pop(token, None)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Set-Cookie", "huntly_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+                self.send_header("Content-Length", str(len(b'{"ok":true}')))
+                for key, value in SECURITY_HEADERS.items():
+                    self.send_header(key, value)
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                return
+            elif path == "/api/mark":
                 ids = body.get("ids")
                 self._json(api_mark(ids if isinstance(ids, list) else [], str(body.get("status", ""))))
             elif path == "/api/run":
@@ -424,14 +476,40 @@ def build_server(host: str, port: int, password: str = "", lan: bool = False, de
     if lan and len(password) < MIN_PASSWORD:
         raise SystemExit(f"Kailangan ng password na at least {MIN_PASSWORD} characters para sa --lan "
                          "(ilagay sa .env: HUNTLY_DASHBOARD_PASSWORD=...).")
-    STATE.update(demo=demo, lan=lan, crm=None, snapshot=None)
+    STATE.update(demo=demo, lan=lan, crm=None, snapshot=None, sessions={})
     Handler.password = password
     return ThreadingHTTPServer((host, port), Handler)
 
 
+def _restore_hosted_google_auth() -> None:
+    """Materialize Google OAuth JSON supplied as base64 environment secrets by the host."""
+    import binascii
+    import base64 as _base64
+
+    settings = get_settings()
+    for env_name, path in (
+        ("HUNTLY_GOOGLE_CREDENTIALS_B64", settings.credentials_file),
+        ("HUNTLY_GOOGLE_TOKEN_B64", settings.token_file),
+    ):
+        value = os.environ.get(env_name, "").strip()
+        if not value:
+            continue
+        try:
+            raw = _base64.b64decode(value, validate=True)
+            json.loads(raw.decode("utf-8"))
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            raise SystemExit(f"{env_name} must be base64-encoded valid JSON.") from None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Huntly AI dashboard")
-    parser.add_argument("--port", type=int, default=8501)
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8501")))
     parser.add_argument("--lan", action="store_true", help="Allow phones on the same WiFi (needs a password).")
     parser.add_argument("--password", default="",
                         help="Prefer HUNTLY_DASHBOARD_PASSWORD in .env: command-line arguments are visible to other programs.")
@@ -439,6 +517,7 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     password = args.password or os.environ.get("HUNTLY_DASHBOARD_PASSWORD", "")
+    _restore_hosted_google_auth()
     server = build_server("0.0.0.0" if args.lan else "127.0.0.1", args.port, password, args.lan, args.demo)
     print(f"\nHuntly AI dashboard: http://localhost:{args.port}")
     if args.lan:

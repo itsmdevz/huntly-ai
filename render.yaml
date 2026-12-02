@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: huntly-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: python -m huntly.dashboard --lan --no-browser
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: HUNTLY_DASHBOARD_PASSWORD
+        sync: false
+      - key: HUNTLY_GOOGLE_CREDENTIALS_B64
+        sync: false
+      - key: HUNTLY_GOOGLE_TOKEN_B64
+        sync: false

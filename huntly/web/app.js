@@ -58,8 +58,39 @@ async function api(path, body) {
   const r = await fetch(path, opts);
   let j = {};
   try { j = await r.json(); } catch { /* non-JSON error */ }
-  if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+  if (!r.ok) {
+    if (r.status === 401 && path !== '/api/login') showLogin();
+    throw new Error(j.error || `Request failed (${r.status})`);
+  }
+  if (path === '/api/login') $('#logout').hidden = false;
   return j;
+}
+
+function showLogin() {
+  if ($('#login-overlay')) return;
+  $('#logout').hidden = true;
+  const message = h('p', { class: 'login-error', role: 'alert', hidden: true });
+  const password = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, placeholder: 'Enter your password', 'aria-label': 'Password' });
+  const submit = h('button', { class: 'btn login-submit', type: 'submit', text: 'Sign in' });
+  const form = h('form', { class: 'login-form', onsubmit: async (event) => {
+    event.preventDefault(); submit.disabled = true; submit.textContent = 'Signing in…'; message.hidden = true;
+    try {
+      await api('/api/login', { password: password.value });
+      $('#login-overlay')?.remove(); $('#logout').hidden = false; password.value = ''; await load(true);
+    } catch (error) {
+      message.textContent = error.message; message.hidden = false;
+    } finally { submit.disabled = false; submit.textContent = 'Sign in'; }
+  } }, h('label', { class: 'login-label', text: 'Dashboard password' }), password, message, submit);
+  const overlay = h('div', { id: 'login-overlay', class: 'login-overlay' },
+    h('section', { class: 'login-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'login-title' },
+      h('div', { class: 'login-mark', text: 'H' }),
+      h('p', { class: 'login-eyebrow', text: 'HUNTLY WORKSPACE' }),
+      h('h1', { id: 'login-title', text: 'Welcome back.' }),
+      h('p', { class: 'login-copy', text: 'Sign in to access your private lead workspace.' }),
+      form,
+      h('p', { class: 'login-foot', text: 'Protected workspace · Secure session' })));
+  document.body.append(overlay);
+  password.focus();
 }
 
 function toast(text) {
@@ -377,6 +408,10 @@ document.addEventListener('mousemove', (e) => {
 });
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') e.target.close(); });
 $('#refresh').addEventListener('click', () => load(true));
+$('#logout').addEventListener('click', async () => {
+  try { await api('/api/logout', {}); } catch (e) { /* local session may already have expired */ }
+  showLogin();
+});
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TITLES[t] && t !== tab) go(t); });
 if (TITLES[location.hash.slice(1)]) tab = location.hash.slice(1);
 render();

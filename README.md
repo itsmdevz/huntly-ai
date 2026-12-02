@@ -42,6 +42,12 @@ sources ──► score & dedupe ──► AI writes message ──► Gmail dra
 
 ---
 
+## Browser-based hosting
+
+Huntly includes a hosted-web deployment starter in `render.yaml` and `DEPLOYMENT.md`. Deploy it to a Python host to get an HTTPS URL that opens in a browser without an app download. The hosted dashboard supports a branded password sign-in and protected session cookie. Follow `DEPLOYMENT.md` carefully before deploying; Google OAuth files and API keys must be configured as private hosting secrets.
+
+**Important:** this is currently a single shared workspace tied to one Google account/Sheet, not a multi-tenant SaaS. Everyone with the shared password can access the same CRM. Do not use it for unrelated customers without adding separate accounts and data isolation.
+
 ## Quick start
 
 Requires Python 3.10+.

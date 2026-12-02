@@ -153,3 +153,18 @@ def test_redact_removes_secrets():
     out = redact(text)
     assert "AIza" not in out and "abcdefghijklmnop" not in out and "gsk_" not in out
     assert "part=snippet" in out and "key=***" in out
+
+
+def test_hosted_login_cookie_and_logout(server):
+    port = server(password="correct-horse-battery")
+    assert call(port, path="/")[0] == 200
+    assert call(port, path="/api/leads")[0] == 401
+    status, headers, data = call(port, "POST", "/api/login", {"password": "wrong"})
+    assert status == 401
+    status, headers, data = call(port, "POST", "/api/login", {"password": "correct-horse-battery"})
+    assert status == 200 and json.loads(data)["ok"] is True
+    cookie = headers["Set-Cookie"].split(";", 1)[0]
+    assert "HttpOnly" in headers["Set-Cookie"] and "SameSite=Strict" in headers["Set-Cookie"]
+    assert call(port, path="/api/leads", headers={"Cookie": cookie})[0] == 200
+    assert call(port, "POST", "/api/logout", {}, {"Cookie": cookie})[0] == 200
+    assert call(port, path="/api/leads", headers={"Cookie": cookie})[0] == 401
