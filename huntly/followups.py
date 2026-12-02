@@ -14,7 +14,7 @@ from huntly.config import Settings
 from huntly.gmail import GmailClient, ThreadSummary
 from huntly.models import Lead, Status
 from huntly.sheets import CRM
-from huntly.utils import days_since, iso, now_utc
+from huntly.utils import days_since, iso, now_utc, redact
 
 _OPT_OUT = re.compile(
     r"\b(unsubscribe|remove me|stop (emailing|contacting|sending)|no thanks|no,? thank you|not interested|"
@@ -85,7 +85,7 @@ def sync_threads(crm: CRM, gmail: GmailClient, leads: list[Lead]) -> FollowupRep
         try:
             summary = gmail.thread_summary(lead.thread_id)
         except Exception as exc:  # noqa: BLE001
-            report.errors.append(f"sync {lead.name}: {exc}")
+            report.errors.append(f"sync {lead.name}: {redact(exc)}")
             continue
         if not summary.exists:
             new_status: str | None = Status.DISCARDED if lead.status in (Status.DRAFTED,) else None
@@ -152,7 +152,7 @@ def run_followups(crm: CRM, gmail: GmailClient | None, ai: AIClient | None, sett
             budget -= 1
             changed.append(lead)
         except Exception as exc:  # noqa: BLE001
-            report.errors.append(f"follow-up {lead.name}: {exc}")
+            report.errors.append(f"follow-up {lead.name}: {redact(exc)}")
     if changed:
         crm.update(changed)
     return report

@@ -11,10 +11,11 @@ from typing import Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
-from huntly import __version__, pipeline
+from huntly import __version__, analytics as analytics_mod, pipeline
 from huntly.ai import AIClient
 from huntly.config import Settings, get_settings
 from huntly.errors import ConfigError, HuntlyError
@@ -22,6 +23,7 @@ from huntly.models import Lead, Status
 from huntly.sheets import CRM, MemoryCRM, SheetsCRM
 from huntly.sources.csv_import import import_csv
 from huntly.templates import ENV_TEMPLATE
+from huntly.utils import redact
 
 app = typer.Typer(
     name="huntly",
@@ -44,7 +46,7 @@ class SourceChoice(str, Enum):
 
 
 def _fail(message: str) -> None:
-    console.print(f"[bold red]Error:[/bold red] {message}")
+    console.print(f"[bold red]Error:[/bold red] {escape(redact(message))}")
     raise typer.Exit(code=1)
 
 
@@ -289,6 +291,32 @@ def stats() -> None:
         if counts.get(status):
             table.add_row(status, str(counts[status]))
     console.print(table)
+
+
+@app.command("analytics")
+def analytics_command() -> None:
+    """Funnel, reply rate and per-source performance."""
+    try:
+        rows = SheetsCRM(get_settings()).load()
+    except HuntlyError as exc:
+        _fail(str(exc))
+    data = analytics_mod.summarize(rows)
+    totals = data["totals"]
+    console.print(f"[bold]{totals['leads']}[/bold] leads | contacted {totals['contacted']} | replied {totals['replied']} "
+                  f"| reply rate [bold]{totals['reply_rate']:.0%}[/bold] | avg score {totals['avg_score']}")
+    funnel_table = Table(title="Funnel", header_style="bold")
+    for column in ("Stage", "Count", "Of previous"):
+        funnel_table.add_column(column, justify="left" if column == "Stage" else "right")
+    for step in data["funnel"]:
+        funnel_table.add_row(step["stage"], str(step["count"]), f"{step['of_previous']:.0%}")
+    console.print(funnel_table)
+    source_table = Table(title="By source", header_style="bold")
+    for column in ("Source", "Leads", "Contacted", "Replied", "Reply rate", "Avg score"):
+        source_table.add_column(column, justify="left" if column == "Source" else "right")
+    for row in data["by_source"]:
+        source_table.add_row(row["source"], str(row["leads"]), str(row["contacted"]), str(row["replied"]),
+                             f"{row['reply_rate']:.0%}", str(row["avg_score"]))
+    console.print(source_table)
 
 
 @app.command()

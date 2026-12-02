@@ -16,7 +16,7 @@ from huntly.scoring import score_lead
 from huntly.sheets import CRM
 from huntly.sources import build_sources
 from huntly.sources.base import Source
-from huntly.utils import iso, now_utc
+from huntly.utils import iso, now_utc, redact
 
 
 @dataclass
@@ -89,7 +89,7 @@ def collect(sources: list[Source], limit: int, report: RunReport) -> list[Lead]:
         try:
             leads = source.fetch(limit=max(limit * 3, 50))
         except Exception as exc:  # noqa: BLE001 - one broken source must never stop the run
-            report.errors.append(f"{source.name}: {exc}")
+            report.errors.append(f"{source.name}: {redact(exc)}")
             continue
         report.source_counts[source.name] = len(leads)
         found.extend(leads)
@@ -152,8 +152,8 @@ def run_auto(
                     lead.status = Status.APPLY_READY
                     report.apply_ready += 1
             except Exception as exc:  # noqa: BLE001 - keep the lead, retry next run
-                lead.notes = f"error: {exc}"[:200]
-                report.errors.append(f"{lead.name}: {exc}")
+                lead.notes = f"error: {redact(exc)}"[:200]
+                report.errors.append(f"{lead.name}: {redact(exc)}")
             report.leads.append(lead)
             (new_rows if is_new else touched).append(lead)
 
@@ -170,7 +170,7 @@ def run_auto(
             crm.update(touched)
             committed = True
         except Exception as exc:  # noqa: BLE001
-            report.errors.append(f"saving to CRM failed: {exc}")
+            report.errors.append(f"saving to CRM failed: {redact(exc)}")
     if committed and not dry_run:
         for source in active_sources:
             source.commit()

@@ -42,6 +42,12 @@ sources ──► score & dedupe ──► AI writes message ──► Gmail dra
 
 ---
 
+## Browser-based hosting
+
+Huntly includes a hosted-web deployment starter in `render.yaml` and `DEPLOYMENT.md`. Deploy it to a Python host to get an HTTPS URL that opens in a browser without an app download. The hosted dashboard supports a branded password sign-in and protected session cookie. Follow `DEPLOYMENT.md` carefully before deploying; Google OAuth files and API keys must be configured as private hosting secrets.
+
+**Important:** this is currently a single shared workspace tied to one Google account/Sheet, not a multi-tenant SaaS. Everyone with the shared password can access the same CRM. Do not use it for unrelated customers without adding separate accounts and data isolation.
+
 ## Quick start
 
 Requires Python 3.10+.
@@ -89,6 +95,7 @@ huntly auto all               # real run: drafts in Gmail + rows in Sheets
 | `huntly queue [--open]` | Application messages ready to submit |
 | `huntly leads -s replied` / `huntly stats` | View the pipeline |
 | `huntly mark <id> applied\|meeting\|won\|lost` | Update a lead by hand |
+| `huntly analytics` | Funnel, reply rate and per-source results |
 | `huntly sheet` | Print your CRM link |
 
 Source groups: `remote` = Remotive + RemoteOK + Jobicy + Himalayas. `jobs` = OnlineJobs.ph + remote + CSV inbox. `all` = everything.
@@ -110,6 +117,19 @@ Follow-ups stop automatically when the lead replies, bounces or opts out. In dra
 One row per lead with status, score, source, contact, the exact message, Gmail thread id, and timestamps. A **Dashboard** tab shows live counts and reply rate. You can edit the `status` column by hand (dropdown provided).
 
 Statuses: `new → drafted → sent → followup_1_* → followup_2_* → replied → meeting → won`, plus `apply_ready`, `applied`, `lost`, `bounced`, `unsubscribed`, `skipped`.
+
+### Web dashboard
+
+```bash
+python -m huntly.dashboard            # this computer only
+python -m huntly.dashboard --demo     # sample data, nothing touches Google
+python -m huntly.dashboard --lan      # phone on the same WiFi
+```
+
+Tabs: **Today** (next actions, pipeline timeline, key figures), **Leads**, **Apply** queue, **Insights** (sources, score mix, daily activity) and **Run**.
+For phone access set `HUNTLY_DASHBOARD_PASSWORD` (8+ characters) in `.env`; avoid `--password` on the command line. The dashboard only creates drafts, it never sends email. It uses plain HTTP, so use it on a trusted home network only.
+
+Security notes: it binds to localhost by default, rejects cross-site requests and unexpected Host headers, throttles wrong passwords, sends a strict Content-Security-Policy (only Google Fonts is allowed as an outside host), renders lead text without `innerHTML`, only links `http(s)` URLs, and scrubs API keys from every error message.
 
 ### Run it every day
 

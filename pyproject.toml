@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "huntly-ai"
-version = "1.0.0"
+version = "1.1.0"
 description = "Huntly AI - a free, open-source AI client acquisition agent for video editors."
 readme = "README.md"
 license = { text = "MIT" }
@@ -35,6 +35,9 @@ huntly = "huntly.cli:app"
 
 [tool.setuptools.packages.find]
 include = ["huntly*"]
+
+[tool.setuptools.package-data]
+huntly = ["web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
